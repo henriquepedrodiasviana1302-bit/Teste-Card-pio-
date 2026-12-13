@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cardápio Digital Interativo</title>
+<style>
+  :root {
+    --primary: #e63946;
+    --dark: #1d3557;
+    --light: #f8f9fa;
+    --gray: #6c757d;
+    --success: #2a9d8f;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 0; }
+  body { background-color: #e9ecef; display: flex; justify-content: center; padding: 15px; }
+  .phone-frame {
+    width: 100%; max-width: 420px; background: var(--light); border-radius: 24px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.15); overflow: hidden; display: flex; flex-direction: column; min-height: 85vh;
+  }
+  header {
+    background: var(--dark); color: white; padding: 24px 20px; text-align: center; position: relative;
+  }
+  header h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  header p { font-size: 0.85rem; opacity: 0.85; }
+  .badge-edit {
+    position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,0.2);
+    color: white; border: none; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; cursor: pointer;
+  }
+  .categories {
+    display: flex; gap: 8px; padding: 12px 16px; background: white; overflow-x: auto; border-bottom: 1px solid #dee2e6;
+  }
+  .cat-btn {
+    background: var(--light); border: 1px solid #dee2e6; padding: 6px 14px; border-radius: 20px;
+    font-size: 0.85rem; font-weight: 600; color: var(--dark); cursor: pointer; white-space: nowrap;
+  }
+  .cat-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+  .menu-list { padding: 16px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .item-card {
+    background: white; border-radius: 12px; padding: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .item-info h3 { font-size: 1rem; color: var(--dark); margin-bottom: 4px; }
+  .item-info p { font-size: 0.8rem; color: var(--gray); line-height: 1.3; margin-bottom: 8px; }
+  .item-price { font-weight: 700; color: var(--primary); font-size: 0.95rem; }
+  .add-btn {
+    background: var(--primary); color: white; border: none; width: 34px; height: 34px;
+    border-radius: 50%; font-size: 1.2rem; font-weight: bold; cursor: pointer; flex-shrink: 0;
+  }
+  .cart-bar {
+    background: white; padding: 14px 20px; border-top: 1px solid #dee2e6;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .cart-total { font-size: 0.9rem; color: var(--dark); }
+  .cart-total strong { font-size: 1.1rem; display: block; }
+  .checkout-btn {
+    background: var(--success); color: white; border: none; padding: 12px 20px;
+    border-radius: 12px; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+  }
+  .checkout-btn:disabled { background: #adb5bd; cursor: not-allowed; }
+  /* Edit Modal */
+  .edit-panel {
+    display: none; background: #fff3cd; padding: 14px; border-bottom: 1px solid #ffeeba; font-size: 0.85rem;
+  }
+  .edit-panel.open { display: block; }
+  .edit-panel input { width: 100%; padding: 6px; margin: 4px 0 8px; border: 1px solid #ccc; border-radius: 6px; }
+  .edit-panel button { background: var(--dark); color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="phone-frame">
+  <header>
+    <button class="badge-edit" onclick="toggleEdit()">✏️ Personalizar</button>
+    <h1 id="store-name">Sua Loja Aqui</h1>
+    <p id="store-desc">Entrega rápida • Peça pelo WhatsApp</p>
+  </header>
+
+  <div class="edit-panel" id="edit-panel">
+    <strong>Editar Dados da Loja:</strong>
+    <input type="text" id="input-name" placeholder="Nome do seu negócio" value="Sua Loja Aqui">
+    <input type="text" id="input-phone" placeholder="Seu WhatsApp (ex: 5531999999999)" value="5531999999999">
+    <button onclick="saveSettings()">Salvar Alterações</button>
+  </div>
+
+  <div class="categories">
+    <button class="cat-btn active" onclick="filterCat('todos', this)">Todos</button>
+    <button class="cat-btn" onclick="filterCat('principais', this)">Principais</button>
+    <button class="cat-btn" onclick="filterCat('bebidas', this)">Bebidas</button>
+    <button class="cat-btn" onclick="filterCat('sobremesas', this)">Sobremesas</button>
+  </div>
+
+  <div class="menu-list" id="menu-list"></div>
+
+  <div class="cart-bar">
+    <div class="cart-total">
+      Total (<span id="cart-count">0</span> itens)
+      <strong id="cart-price">R$ 0,00</strong>
+    </div>
+    <button class="checkout-btn" id="checkout-btn" disabled onclick="sendWhatsApp()">Pedir no WhatsApp</button>
+  </div>
+</div>
+
+<script>
+  let whatsappNumber = "5531999999999";
+  const items = [
+    { id: 1, cat: 'principais', name: 'Combo Clássico Artesanal', desc: 'Pão brioche, carne 160g, queijo cheddar, alface, tomate e molho especial.', price: 28.90 },
+    { id: 2, cat: 'principais', name: 'Especial da Casa Bacon', desc: 'Duplo smash burger, muito bacon crocante e creme de gorgonzola.', price: 34.50 },
+    { id: 3, cat: 'bebidas', name: 'Refrigerante Lata 350ml', desc: 'Coca-Cola, Guaraná Antarctica ou Sprite bem gelados.', price: 6.00 },
+    { id: 4, cat: 'bebidas', name: 'Suco Natural 500ml', desc: 'Laranja, abacaxi com hortelã ou maracujá feito na hora.', price: 9.50 },
+    { id: 5, cat: 'sobremesas', name: 'Brownie com Sorvete', desc: 'Brownie de chocolate meio amargo quentinho com bola de creme.', price: 16.00 }
+  ];
+
+  let cart = [];
+
+  function renderMenu(filter = 'todos') {
+    const list = document.getElementById('menu-list');
+    list.innerHTML = '';
+    const filtered = filter === 'todos' ? items : items.filter(i => i.cat === filter);
+    filtered.forEach(item => {
+      list.innerHTML += `
+        <div class="item-card">
+          <div class="item-info">
+            <h3>${item.name}</h3>
+            <p>${item.desc}</p>
+            <div class="item-price">R$ ${item.price.toFixed(2).replace('.', ',')}</div>
+          </div>
+          <button class="add-btn" onclick="addToCart(${item.id})">+</button>
+        </div>
+      `;
+    });
+  }
+
+  function filterCat(cat, btn) {
+    document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderMenu(cat);
+  }
+
+  function addToCart(id) {
+    const item = items.find(i => i.id === id);
+    cart.push(item);
+    updateCart();
+  }
+
+  function updateCart() {
+    const count = cart.length;
+    const total = cart.reduce((sum, item) => sum + item.price, 0);
+    document.getElementById('cart-count').innerText = count;
+    document.getElementById('cart-price').innerText = `R$ ${total.toFixed(2).replace('.', ',')}`;
+    document.getElementById('checkout-btn').disabled = count === 0;
+  }
+
+  function toggleEdit() {
+    document.getElementById('edit-panel').classList.toggle('open');
+  }
+
+  function saveSettings() {
+    const newName = document.getElementById('input-name').value;
+    const newPhone = document.getElementById('input-phone').value.replace(/\D/g, '');
+    if (newName) document.getElementById('store-name').innerText = newName;
+    if (newPhone) whatsappNumber = newPhone;
+    toggleEdit();
+  }
+
+  function sendWhatsApp() {
+    let text = `Olá! Gostaria de fazer um pedido pelo cardápio digital:\n\n`;
+    const summary = {};
+    cart.forEach(i => { summary[i.name] = (summary[i.name] || 0) + 1; });
+    for (const [name, qty] of Object.entries(summary)) {
+      text += `• ${qty}x ${name}\n`;
+    }
+    const total = cart.reduce((sum, item) => sum + item.price, 0);
+    text += `\n*Total: R$ ${total.toFixed(2).replace('.', ',')}*`;
+    window.open(`https://wa.me{whatsappNumber}?text=${encodeURIComponent(text)}`, '_blank');
+  }
+
+  renderMenu();
+</script>
+</body>
+</html>
